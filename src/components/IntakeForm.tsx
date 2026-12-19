@@ -142,6 +142,11 @@ export function IntakeForm({ initialTrack }: { initialTrack?: string }) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (step !== 4) {
+      handleNext();
+      return;
+    }
+
     const error = validateStep(4);
     if (error) {
       setFormStatus({ status: "error", message: error });
@@ -646,6 +651,7 @@ export function IntakeForm({ initialTrack }: { initialTrack?: string }) {
 
           {step < 4 ? (
             <button
+              key="next-btn"
               type="button"
               onClick={handleNext}
               className="btn w-full sm:w-auto"
@@ -654,6 +660,7 @@ export function IntakeForm({ initialTrack }: { initialTrack?: string }) {
             </button>
           ) : (
             <button
+              key="submit-btn"
               type="submit"
               disabled={formStatus.status === "submitting"}
               className="btn w-full sm:w-auto"
