@@ -5,6 +5,7 @@ import {
   EXPERIENCE_LEVELS,
   TRACKS,
 } from "@/data/site";
+import { getSupabaseAdmin } from "@/lib/supabase";
 
 const VALID_TRACKS = new Set(TRACKS.map((t) => t.id));
 const VALID_EXPERIENCE = new Set<string>(EXPERIENCE_LEVELS.map((e) => e.id));
@@ -35,7 +36,8 @@ interface ApplicationPayload {
   sleepHours?: unknown;
   activityLevel?: unknown;
   injuries?: unknown;
-  nutritionHabits?: unknown;
+  mealsPerDay?: unknown;
+  tracksFood?: unknown;
   goals?: unknown;
 }
 
@@ -91,10 +93,11 @@ export async function POST(request: Request) {
     typeof payload.activityLevel === "string" ? payload.activityLevel : "";
   const injuries =
     typeof payload.injuries === "string" ? payload.injuries.trim() : "";
-  const nutritionHabits =
-    typeof payload.nutritionHabits === "string"
-      ? payload.nutritionHabits.trim()
-      : "";
+  const mealsPerDay =
+    typeof payload.mealsPerDay === "number"
+      ? payload.mealsPerDay
+      : Number(payload.mealsPerDay);
+  const tracksFood = payload.tracksFood;
   const goals = typeof payload.goals === "string" ? payload.goals.trim() : "";
 
   if (name.length < 2) {
@@ -167,48 +170,78 @@ export async function POST(request: Request) {
     );
   }
 
-  if (nutritionHabits.length < 10) {
+  if (
+    Number.isNaN(mealsPerDay) ||
+    !Number.isInteger(mealsPerDay) ||
+    mealsPerDay < 1 ||
+    mealsPerDay > 12
+  ) {
     return NextResponse.json(
-      { error: "Please describe your current eating habits or dietary needs." },
+      { error: "Please enter how many meals you eat per day (1–12)." },
       { status: 400 }
     );
   }
 
-  if (goals.length < 10) {
+  if (typeof tracksFood !== "boolean") {
     return NextResponse.json(
-      { error: "Please share your primary 12–16 week goal." },
+      { error: "Please select whether you currently track your food." },
       { status: 400 }
     );
   }
 
-  const application = {
-    id: crypto.randomUUID(),
-    name,
-    email,
-    whatsapp: whatsapp || null,
-    age,
-    height,
-    weight,
-    track,
-    experience,
-    currentFrequency,
-    equipment,
-    lifts: { bench, squat, deadlift },
-    currentRoutine: currentRoutine || null,
-    targetDays,
-    sleepHours,
-    activityLevel,
-    injuries: injuries || null,
-    nutritionHabits,
-    goals,
-    submittedAt: new Date().toISOString(),
-  };
+  const supabase = getSupabaseAdmin();
+  if (!supabase) {
+    return NextResponse.json(
+      {
+        error:
+          "Database is not configured yet. Add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to frontend/.env.local.",
+      },
+      { status: 503 }
+    );
+  }
+
+  const { data, error } = await supabase
+    .from("applications")
+    .insert({
+      name,
+      email,
+      whatsapp: whatsapp || null,
+      age,
+      height,
+      weight,
+      track,
+      experience,
+      current_frequency: currentFrequency,
+      equipment,
+      bench_kg: bench,
+      squat_kg: squat,
+      deadlift_kg: deadlift,
+      current_routine: currentRoutine || null,
+      target_days: targetDays,
+      sleep_hours: sleepHours,
+      activity_level: activityLevel,
+      injuries: injuries || null,
+      meals_per_day: mealsPerDay,
+      tracks_food: tracksFood,
+      nutrition_habits: `${mealsPerDay} meals/day · Tracks food: ${tracksFood ? "Yes" : "No"}`,
+      goals: goals || null,
+      status: "new",
+    })
+    .select("id")
+    .single();
+
+  if (error || !data) {
+    return NextResponse.json(
+      { error: "Unable to save application right now. Please try again." },
+      { status: 500 }
+    );
+  }
 
   return NextResponse.json(
     {
       message:
         "Application received. We will review your intake and follow up.",
-      applicationId: application.id,
+      applicationId: data.id,
     },
     { status: 201 }
   );

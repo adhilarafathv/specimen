@@ -62,7 +62,8 @@ export function IntakeForm({ initialTrack }: { initialTrack?: string }) {
   const [injuries, setInjuries] = useState("");
 
   // Step 4: Nutrition & Goals
-  const [nutritionHabits, setNutritionHabits] = useState("");
+  const [mealsPerDay, setMealsPerDay] = useState("");
+  const [tracksFood, setTracksFood] = useState<"yes" | "no" | "">("");
   const [goals, setGoals] = useState("");
 
   function validateStep(currentStep: number): string | null {
@@ -102,11 +103,17 @@ export function IntakeForm({ initialTrack }: { initialTrack?: string }) {
     }
 
     if (currentStep === 4) {
-      if (nutritionHabits.trim().length < 10) {
-        return "Please describe your current eating habits or dietary needs.";
+      const parsedMeals = Number(mealsPerDay);
+      if (
+        !mealsPerDay.trim() ||
+        Number.isNaN(parsedMeals) ||
+        parsedMeals < 1 ||
+        parsedMeals > 12
+      ) {
+        return "Please enter how many meals you eat per day (1–12).";
       }
-      if (goals.trim().length < 10) {
-        return "Please share your primary 12–16 week goal.";
+      if (tracksFood !== "yes" && tracksFood !== "no") {
+        return "Please select whether you currently track your food.";
       }
     }
 
@@ -163,7 +170,8 @@ export function IntakeForm({ initialTrack }: { initialTrack?: string }) {
           sleepHours,
           activityLevel,
           injuries: injuries.trim(),
-          nutritionHabits: nutritionHabits.trim(),
+          mealsPerDay: Number(mealsPerDay),
+          tracksFood: tracksFood === "yes",
           goals: goals.trim(),
         }),
       });
@@ -548,28 +556,61 @@ export function IntakeForm({ initialTrack }: { initialTrack?: string }) {
 
         {step === 4 && (
           <>
-            <label className={LABEL_CLASS}>
-              Current nutrition &amp; dietary preferences
-              <textarea
-                name="nutritionHabits"
-                rows={4}
-                required
-                value={nutritionHabits}
-                onChange={(e) => setNutritionHabits(e.target.value)}
-                placeholder="How many meals do you eat per day, do you track macros/calories, and do you have any food allergies or restrictions?"
-                className={`${INPUT_CLASS} resize-y`}
-              />
-            </label>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <label className={LABEL_CLASS}>
+                How many meals a day
+                <input
+                  type="number"
+                  name="mealsPerDay"
+                  min={1}
+                  max={12}
+                  step={1}
+                  required
+                  value={mealsPerDay}
+                  onChange={(e) => setMealsPerDay(e.target.value)}
+                  placeholder="e.g. 4"
+                  className={INPUT_CLASS}
+                />
+              </label>
+
+              <div className={LABEL_CLASS}>
+                <span>Do you track food?</span>
+                <div
+                  role="radiogroup"
+                  aria-label="Do you track food?"
+                  className="grid grid-cols-2 gap-3"
+                >
+                  {(["yes", "no"] as const).map((choice) => {
+                    const selected = tracksFood === choice;
+                    return (
+                      <button
+                        key={choice}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        onClick={() => setTracksFood(choice)}
+                        className={`border px-4 py-3 text-base font-medium uppercase tracking-[0.08em] cursor-pointer transition-colors ${
+                          selected
+                            ? "border-[var(--red)] bg-[var(--red)] text-white"
+                            : "border-[var(--line)] bg-[var(--bg)] text-[var(--text)] hover:border-[var(--muted)]"
+                        }`}
+                      >
+                        {choice === "yes" ? "Yes" : "No"}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
 
             <label className={LABEL_CLASS}>
-              Primary 12–16 week goals
+              Primary 12–16 week goals (optional)
               <textarea
                 name="goals"
                 rows={4}
-                required
                 value={goals}
                 onChange={(e) => setGoals(e.target.value)}
-                placeholder="What specific physique, strength, or performance outcome do you want to achieve?"
+                placeholder="What specific physique, strength, or performance outcome do you want to achieve? (optional)"
                 className={`${INPUT_CLASS} resize-y`}
               />
             </label>
