@@ -69,12 +69,18 @@ export function IntakeForm({ initialTrack }: { initialTrack?: string }) {
   function validateStep(currentStep: number): string | null {
     if (currentStep === 1) {
       if (name.trim().length < 2) return "Please enter your full name.";
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      const digits = whatsapp.replace(/\D/g, "");
+      if (digits.length < 7) {
+        return "Please enter a valid phone / WhatsApp number.";
+      }
+      if (email.trim() !== "" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
         return "Please enter a valid email address.";
       }
-      const parsedAge = Number(age);
-      if (!age.trim() || Number.isNaN(parsedAge) || parsedAge < 16 || parsedAge > 90) {
-        return "Please enter a valid age (16–90).";
+      if (age.trim() !== "") {
+        const parsedAge = Number(age);
+        if (Number.isNaN(parsedAge) || parsedAge < 16 || parsedAge > 90) {
+          return "Please enter a valid age (16–90).";
+        }
       }
       const parsedHeight = Number(height);
       if (!height.trim() || Number.isNaN(parsedHeight) || parsedHeight < 100 || parsedHeight > 250) {
@@ -103,17 +109,16 @@ export function IntakeForm({ initialTrack }: { initialTrack?: string }) {
     }
 
     if (currentStep === 4) {
-      const parsedMeals = Number(mealsPerDay);
-      if (
-        !mealsPerDay.trim() ||
-        Number.isNaN(parsedMeals) ||
-        parsedMeals < 1 ||
-        parsedMeals > 12
-      ) {
-        return "Please enter how many meals you eat per day (1–12).";
-      }
-      if (tracksFood !== "yes" && tracksFood !== "no") {
-        return "Please select whether you currently track your food.";
+      if (mealsPerDay.trim() !== "") {
+        const parsedMeals = Number(mealsPerDay);
+        if (
+          Number.isNaN(parsedMeals) ||
+          !Number.isInteger(parsedMeals) ||
+          parsedMeals < 1 ||
+          parsedMeals > 12
+        ) {
+          return "Please enter a valid number of meals per day (1–12).";
+        }
       }
     }
 
@@ -153,7 +158,7 @@ export function IntakeForm({ initialTrack }: { initialTrack?: string }) {
           name: name.trim(),
           email: email.trim(),
           whatsapp: whatsapp.trim(),
-          age: Number(age),
+          age: age.trim() === "" ? null : Number(age),
           height: Number(height),
           weight: Number(weight),
           track,
@@ -170,8 +175,8 @@ export function IntakeForm({ initialTrack }: { initialTrack?: string }) {
           sleepHours,
           activityLevel,
           injuries: injuries.trim(),
-          mealsPerDay: Number(mealsPerDay),
-          tracksFood: tracksFood === "yes",
+          mealsPerDay: mealsPerDay.trim() === "" ? null : Number(mealsPerDay),
+          tracksFood: tracksFood === "" ? null : tracksFood === "yes",
           goals: goals.trim(),
         }),
       });
@@ -284,14 +289,14 @@ export function IntakeForm({ initialTrack }: { initialTrack?: string }) {
               </label>
 
               <label className={LABEL_CLASS}>
-                Email
+                Phone / WhatsApp number
                 <input
-                  type="email"
-                  name="email"
+                  type="tel"
+                  name="whatsapp"
                   required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
+                  value={whatsapp}
+                  onChange={(e) => setWhatsapp(e.target.value)}
+                  placeholder="+1 555 000 0000"
                   className={INPUT_CLASS}
                 />
               </label>
@@ -299,13 +304,13 @@ export function IntakeForm({ initialTrack }: { initialTrack?: string }) {
 
             <div className="grid gap-5 sm:grid-cols-2">
               <label className={LABEL_CLASS}>
-                WhatsApp (optional)
+                Email (optional)
                 <input
-                  type="tel"
-                  name="whatsapp"
-                  value={whatsapp}
-                  onChange={(e) => setWhatsapp(e.target.value)}
-                  placeholder="+1 555 000 0000"
+                  type="email"
+                  name="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
                   className={INPUT_CLASS}
                 />
               </label>
@@ -329,13 +334,12 @@ export function IntakeForm({ initialTrack }: { initialTrack?: string }) {
 
             <div className="grid gap-5 sm:grid-cols-3">
               <label className={LABEL_CLASS}>
-                Age
+                Age (optional)
                 <input
                   type="number"
                   name="age"
                   min={16}
                   max={90}
-                  required
                   value={age}
                   onChange={(e) => setAge(e.target.value)}
                   placeholder="e.g. 26"
@@ -558,14 +562,13 @@ export function IntakeForm({ initialTrack }: { initialTrack?: string }) {
           <>
             <div className="grid gap-5 sm:grid-cols-2">
               <label className={LABEL_CLASS}>
-                How many meals a day
+                How many meals a day (optional)
                 <input
                   type="number"
                   name="mealsPerDay"
                   min={1}
                   max={12}
                   step={1}
-                  required
                   value={mealsPerDay}
                   onChange={(e) => setMealsPerDay(e.target.value)}
                   placeholder="e.g. 4"
@@ -574,7 +577,7 @@ export function IntakeForm({ initialTrack }: { initialTrack?: string }) {
               </label>
 
               <div className={LABEL_CLASS}>
-                <span>Do you track food?</span>
+                <span>Do you track food? (optional)</span>
                 <div
                   role="radiogroup"
                   aria-label="Do you track food?"
@@ -588,7 +591,9 @@ export function IntakeForm({ initialTrack }: { initialTrack?: string }) {
                         type="button"
                         role="radio"
                         aria-checked={selected}
-                        onClick={() => setTracksFood(choice)}
+                        onClick={() =>
+                          setTracksFood((prev) => (prev === choice ? "" : choice))
+                        }
                         className={`border px-4 py-3 text-base font-medium uppercase tracking-[0.08em] cursor-pointer transition-colors ${
                           selected
                             ? "border-[var(--red)] bg-[var(--red)] text-white"

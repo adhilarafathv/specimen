@@ -41,10 +41,22 @@ interface ApplicationPayload {
   goals?: unknown;
 }
 
-function parseOptionalLift(value: unknown): number | null | "invalid" {
+function parseOptionalNumber(
+  value: unknown,
+  min: number,
+  max: number,
+  integerOnly = false
+): number | null | "invalid" {
   if (value === null || value === undefined || value === "") return null;
   const parsed = typeof value === "number" ? value : Number(value);
-  if (Number.isNaN(parsed) || parsed < 0 || parsed > 1000) return "invalid";
+  if (
+    Number.isNaN(parsed) ||
+    parsed < min ||
+    parsed > max ||
+    (integerOnly && !Number.isInteger(parsed))
+  ) {
+    return "invalid";
+  }
   return parsed;
 }
 
@@ -61,43 +73,61 @@ export async function POST(request: Request) {
   }
 
   const name = typeof payload.name === "string" ? payload.name.trim() : "";
-  const email = typeof payload.email === "string" ? payload.email.trim() : "";
   const whatsapp =
     typeof payload.whatsapp === "string" ? payload.whatsapp.trim() : "";
-  const age = typeof payload.age === "number" ? payload.age : Number(payload.age);
+  const email = typeof payload.email === "string" ? payload.email.trim() : "";
+  const age = parseOptionalNumber(payload.age, 16, 90, true);
   const height =
-    typeof payload.height === "number" ? payload.height : Number(payload.height);
+    payload.height === null || payload.height === undefined || payload.height === ""
+      ? Number.NaN
+      : Number(payload.height);
   const weight =
-    typeof payload.weight === "number" ? payload.weight : Number(payload.weight);
-  const track = typeof payload.track === "string" ? payload.track : "";
+    payload.weight === null || payload.weight === undefined || payload.weight === ""
+      ? Number.NaN
+      : Number(payload.weight);
+
+  const track =
+    typeof payload.track === "string" && payload.track
+      ? payload.track
+      : TRACKS[0].id;
   const experience =
-    typeof payload.experience === "string" ? payload.experience : "";
+    typeof payload.experience === "string" && payload.experience
+      ? payload.experience
+      : EXPERIENCE_LEVELS[1].id;
   const currentFrequency =
-    typeof payload.currentFrequency === "string"
+    typeof payload.currentFrequency === "string" && payload.currentFrequency.trim()
       ? payload.currentFrequency.trim()
-      : "";
+      : "3-4";
   const equipment =
-    typeof payload.equipment === "string" ? payload.equipment : "";
-  const bench = parseOptionalLift(payload.lifts?.bench);
-  const squat = parseOptionalLift(payload.lifts?.squat);
-  const deadlift = parseOptionalLift(payload.lifts?.deadlift);
+    typeof payload.equipment === "string" && payload.equipment
+      ? payload.equipment
+      : EQUIPMENT_ACCESS[0].id;
+  const bench = parseOptionalNumber(payload.lifts?.bench, 0, 1000);
+  const squat = parseOptionalNumber(payload.lifts?.squat, 0, 1000);
+  const deadlift = parseOptionalNumber(payload.lifts?.deadlift, 0, 1000);
   const currentRoutine =
     typeof payload.currentRoutine === "string"
       ? payload.currentRoutine.trim()
       : "";
   const targetDays =
-    typeof payload.targetDays === "string" ? payload.targetDays.trim() : "";
+    typeof payload.targetDays === "string" && payload.targetDays.trim()
+      ? payload.targetDays.trim()
+      : "4";
   const sleepHours =
-    typeof payload.sleepHours === "string" ? payload.sleepHours.trim() : "";
+    typeof payload.sleepHours === "string" && payload.sleepHours.trim()
+      ? payload.sleepHours.trim()
+      : "7";
   const activityLevel =
-    typeof payload.activityLevel === "string" ? payload.activityLevel : "";
+    typeof payload.activityLevel === "string" && payload.activityLevel
+      ? payload.activityLevel
+      : ACTIVITY_LEVELS[0].id;
   const injuries =
     typeof payload.injuries === "string" ? payload.injuries.trim() : "";
-  const mealsPerDay =
-    typeof payload.mealsPerDay === "number"
-      ? payload.mealsPerDay
-      : Number(payload.mealsPerDay);
-  const tracksFood = payload.tracksFood;
+  const mealsPerDay = parseOptionalNumber(payload.mealsPerDay, 1, 12, true);
+  const tracksFood =
+    payload.tracksFood === null || payload.tracksFood === undefined
+      ? null
+      : payload.tracksFood;
   const goals = typeof payload.goals === "string" ? payload.goals.trim() : "";
 
   if (name.length < 2) {
@@ -107,14 +137,21 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!EMAIL_PATTERN.test(email)) {
+  if (whatsapp.replace(/\D/g, "").length < 7) {
+    return NextResponse.json(
+      { error: "Please enter a valid phone / WhatsApp number." },
+      { status: 400 }
+    );
+  }
+
+  if (email !== "" && !EMAIL_PATTERN.test(email)) {
     return NextResponse.json(
       { error: "Please enter a valid email address." },
       { status: 400 }
     );
   }
 
-  if (Number.isNaN(age) || age < 16 || age > 90) {
+  if (age === "invalid") {
     return NextResponse.json(
       { error: "Please enter a valid age (16–90)." },
       { status: 400 }
@@ -170,21 +207,16 @@ export async function POST(request: Request) {
     );
   }
 
-  if (
-    Number.isNaN(mealsPerDay) ||
-    !Number.isInteger(mealsPerDay) ||
-    mealsPerDay < 1 ||
-    mealsPerDay > 12
-  ) {
+  if (mealsPerDay === "invalid") {
     return NextResponse.json(
-      { error: "Please enter how many meals you eat per day (1–12)." },
+      { error: "Please enter a valid number of meals per day (1–12)." },
       { status: 400 }
     );
   }
 
-  if (typeof tracksFood !== "boolean") {
+  if (tracksFood !== null && typeof tracksFood !== "boolean") {
     return NextResponse.json(
-      { error: "Please select whether you currently track your food." },
+      { error: "Invalid food tracking value." },
       { status: 400 }
     );
   }
@@ -200,12 +232,18 @@ export async function POST(request: Request) {
     );
   }
 
+  const nutritionSummaryParts: string[] = [];
+  if (mealsPerDay !== null) nutritionSummaryParts.push(`${mealsPerDay} meals/day`);
+  if (tracksFood !== null) {
+    nutritionSummaryParts.push(`Tracks food: ${tracksFood ? "Yes" : "No"}`);
+  }
+
   const { data, error } = await supabase
     .from("applications")
     .insert({
       name,
-      email,
-      whatsapp: whatsapp || null,
+      email: email || null,
+      whatsapp,
       age,
       height,
       weight,
@@ -223,7 +261,10 @@ export async function POST(request: Request) {
       injuries: injuries || null,
       meals_per_day: mealsPerDay,
       tracks_food: tracksFood,
-      nutrition_habits: `${mealsPerDay} meals/day · Tracks food: ${tracksFood ? "Yes" : "No"}`,
+      nutrition_habits:
+        nutritionSummaryParts.length > 0
+          ? nutritionSummaryParts.join(" · ")
+          : null,
       goals: goals || null,
       status: "new",
     })
